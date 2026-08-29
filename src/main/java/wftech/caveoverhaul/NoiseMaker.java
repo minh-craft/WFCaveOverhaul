@@ -15,6 +15,8 @@ import wftech.caveoverhaul.mixins.NoiseRouterDataAccessor;
 import wftech.caveoverhaul.utils.FabricUtils;
 
 import java.lang.reflect.Constructor;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 public class NoiseMaker {
@@ -22,7 +24,7 @@ public class NoiseMaker {
     public static Holder.Reference<DensityFunction> ZERO = null;
 
     public static DensityFunction makeNoise(DensityFunction functionToCopy){
-        DensityFunction newDF = copyDF(functionToCopy, "");
+        DensityFunction newDF = copyDF(functionToCopy, "", new HashMap<MemoKey, DensityFunction>());
 
         return newDF;
     }
@@ -95,7 +97,71 @@ public class NoiseMaker {
 
     }
 
+    /**
+     * Identity+holder key for the copy memo.
+     *
+     * Identity, not equals(): the goal is to reproduce exactly the sharing the input
+     * graph already had, not to merge nodes that merely look alike.
+     *
+     * The holder is part of the key because the result genuinely depends on it --
+     * isHolderOnWhitelist(curHolder) gates several of the substitutions below, and the
+     * Holder.Reference branch rebinds it to the referenced key's name.
+     */
+    private static final class MemoKey {
+        private final DensityFunction func;
+        private final String holder;
+
+        private MemoKey(DensityFunction func, String holder) {
+            this.func = func;
+            this.holder = holder;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof MemoKey)) {
+                return false;
+            }
+            MemoKey other = (MemoKey) o;
+            return this.func == other.func && this.holder.equals(other.holder);
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this.func) * 31 + this.holder.hashCode();
+        }
+    }
+
+    /**
+     * Entry point kept for callers outside this class; starts its own memo.
+     */
     public static DensityFunction copyDF(DensityFunction func, String curHolder) {
+        return copyDF(func, curHolder, new HashMap<MemoKey, DensityFunction>());
+    }
+
+    /**
+     * The density function graph is a DAG -- vanilla's router reaches depth, factor and
+     * sloped_cheese from several places -- but the copy used to expand it into a tree,
+     * re-copying every shared subgraph once per path that reached it. Memoising on
+     * (node identity, holder) keeps the copy a DAG, which both bounds the work here and
+     * preserves the node sharing NoiseChunk relies on when it wraps the router.
+     */
+    private static DensityFunction copyDF(DensityFunction func, String curHolder, Map<MemoKey, DensityFunction> memo) {
+        MemoKey key = new MemoKey(func, curHolder);
+
+        DensityFunction cached = memo.get(key);
+        if (cached != null) {
+            return cached;
+        }
+
+        DensityFunction result = copyDFUncached(func, curHolder, memo);
+        memo.put(key, result);
+        return result;
+    }
+
+    private static DensityFunction copyDFUncached(DensityFunction func, String curHolder, Map<MemoKey, DensityFunction> memo) {
         //CaveOverhaul.LOGGER.error("-> 1Current holder = " + curHolder);
 
         //CaveOverhaul.LOGGER.error("***** " + func);
@@ -174,19 +240,17 @@ public class NoiseMaker {
                 Holder.Direct<DensityFunction> directHolder = (Holder.Direct<DensityFunction>) retdf;
                 DensityFunction newFunc = directHolder.value();
                 //CaveOverhaul.LOGGER.error("-> Iter on " + newFunc);
-                newFunc = copyDF(newFunc, curHolder);
+                newFunc = copyDF(newFunc, curHolder, memo);
                 retdf = new Holder.Direct<DensityFunction>(newFunc);
 
             } else if (retdf instanceof Holder.Reference<DensityFunction>) {
                 Holder.Reference<DensityFunction> referenceHolder = (Holder.Reference<DensityFunction>) retdf;
-                DensityFunction newFunc = referenceHolder.value();
-                newFunc = copyDF(newFunc, curHolder);
                 Holder.Reference.Type type = referenceHolder.type;
                 HolderOwner<DensityFunction> owner = referenceHolder.owner;
                 DensityFunction value = referenceHolder.value;
                 ResourceKey<DensityFunction> key = referenceHolder.key;
                 String newHolderName = key != null ? key.toString() : "";
-                value = copyDF(value, newHolderName);
+                value = copyDF(value, newHolderName, memo);
                 //retdf = new Holder.Reference<DensityFunction>(type, owner, key, value);
                 retdf = new Holder.Direct<DensityFunction>(value);
             }
@@ -214,20 +278,20 @@ public class NoiseMaker {
             DensityFunctions.Ap2 t_func = (DensityFunctions.Ap2) func;
             DensityFunction retdf1 = t_func.argument1();
             DensityFunction retdf2 = t_func.argument2();
-            retdf1 = copyDF(retdf1, curHolder);
-            retdf2 = copyDF(retdf2, curHolder);
+            retdf1 = copyDF(retdf1, curHolder, memo);
+            retdf2 = copyDF(retdf2, curHolder, memo);
             return new DensityFunctions.Ap2(t_func.type(), retdf1, retdf2, t_func.minValue(), t_func.maxValue());
 
         } else if (func instanceof DensityFunctions.Marker){
             DensityFunctions.Marker t_func = (DensityFunctions.Marker) func;
             DensityFunction retdf = t_func.wrapped();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             return new DensityFunctions.Marker(t_func.type(), retdf);
 
         } else if (func instanceof NoiseChunk.Cache2D){
             NoiseChunk.Cache2D t_func = (NoiseChunk.Cache2D) func;
             DensityFunction retdf = t_func.wrapped();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             try {
                 Constructor<?> constructor = NoiseChunk.Cache2D.class.getDeclaredConstructor(DensityFunction.class);
                 constructor.setAccessible(true);
@@ -241,7 +305,7 @@ public class NoiseMaker {
         } else if (func instanceof NoiseChunk.CacheAllInCell){
             NoiseChunk.CacheAllInCell t_func = (NoiseChunk.CacheAllInCell) func;
             DensityFunction retdf = t_func.wrapped();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             try {
                 Constructor<?> constructor = NoiseChunk.CacheAllInCell.class.getDeclaredConstructor(DensityFunction.class);
                 constructor.setAccessible(true);
@@ -255,7 +319,7 @@ public class NoiseMaker {
         } else if (func instanceof NoiseChunk.CacheOnce){
             NoiseChunk.CacheOnce t_func = (NoiseChunk.CacheOnce) func;
             DensityFunction retdf = t_func.wrapped();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             try {
                 Constructor<?> constructor = NoiseChunk.CacheOnce.class.getDeclaredConstructor(DensityFunction.class);
                 constructor.setAccessible(true);
@@ -269,7 +333,7 @@ public class NoiseMaker {
         } else if (func instanceof NoiseChunk.FlatCache){
             NoiseChunk.FlatCache t_func = (NoiseChunk.FlatCache) func;
             DensityFunction retdf = t_func.wrapped();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             try {
                 Constructor<?> constructor = NoiseChunk.FlatCache.class.getDeclaredConstructor(DensityFunction.class);
                 constructor.setAccessible(true);
@@ -283,7 +347,7 @@ public class NoiseMaker {
         } else if (func instanceof NoiseChunk.NoiseInterpolator){
             NoiseChunk.NoiseInterpolator t_func = (NoiseChunk.NoiseInterpolator) func;
             DensityFunction retdf = t_func.wrapped();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             try {
                 Constructor<?> constructor = NoiseChunk.NoiseInterpolator.class.getDeclaredConstructor(DensityFunction.class);
                 constructor.setAccessible(true);
@@ -332,7 +396,7 @@ public class NoiseMaker {
             DensityFunctions.WeirdScaledSampler t_func = (DensityFunctions.WeirdScaledSampler) func;
             //DensityFunction input, DensityFunction.NoiseHolder noise, RarityValueMapper rarityValueMapper
             DensityFunction retdf = t_func.input();
-            retdf = copyDF(retdf, curHolder);
+            retdf = copyDF(retdf, curHolder, memo);
             return new DensityFunctions.WeirdScaledSampler(retdf, t_func.noise(), t_func.rarityValueMapper());
 
         } else if (func instanceof DensityFunctions.ShiftedNoise){
@@ -341,9 +405,9 @@ public class NoiseMaker {
             DensityFunction retdfX = t_func.shiftX();
             DensityFunction retdfY = t_func.shiftY();
             DensityFunction retdfZ = t_func.shiftZ();
-            retdfX = copyDF(retdfX, curHolder);
-            retdfY = copyDF(retdfY, curHolder);
-            retdfZ = copyDF(retdfZ, curHolder);
+            retdfX = copyDF(retdfX, curHolder, memo);
+            retdfY = copyDF(retdfY, curHolder, memo);
+            retdfZ = copyDF(retdfZ, curHolder, memo);
             return new DensityFunctions.ShiftedNoise(retdfX, retdfY, retdfZ, t_func.xzScale(), t_func.yScale(), t_func.noise());
 
         } else if (func instanceof DensityFunctions.RangeChoice){
@@ -352,27 +416,27 @@ public class NoiseMaker {
             DensityFunction retInput = t_func.input();
             DensityFunction retIR = t_func.whenInRange();
             DensityFunction retOR = t_func.whenOutOfRange();
-            retInput = copyDF(retInput, curHolder);
-            retIR = copyDF(retIR, curHolder);
-            retOR = copyDF(retOR, curHolder);
+            retInput = copyDF(retInput, curHolder, memo);
+            retIR = copyDF(retIR, curHolder, memo);
+            retOR = copyDF(retOR, curHolder, memo);
             return new DensityFunctions.RangeChoice(retInput, t_func.minInclusive(), t_func.maxExclusive(), retIR, retOR);
 
         } else if (func instanceof DensityFunctions.BlendDensity){
             DensityFunctions.BlendDensity t_func = (DensityFunctions.BlendDensity) func;
             DensityFunction retInput = t_func.input();
-            retInput = copyDF(retInput, curHolder);
+            retInput = copyDF(retInput, curHolder, memo);
             return new DensityFunctions.BlendDensity(retInput);
 
         } else if (func instanceof DensityFunctions.Clamp){
             DensityFunctions.Clamp t_func = (DensityFunctions.Clamp) func;
             DensityFunction retInput = t_func.input();
-            retInput = copyDF(retInput, curHolder);
+            retInput = copyDF(retInput, curHolder, memo);
             return new DensityFunctions.Clamp(retInput, t_func.minValue(), t_func.maxValue());
 
         } else if (func instanceof DensityFunctions.Mapped){
             DensityFunctions.Mapped t_func = (DensityFunctions.Mapped) func;
             DensityFunction retInput = t_func.input();
-            retInput = copyDF(retInput, curHolder);
+            retInput = copyDF(retInput, curHolder, memo);
             return new DensityFunctions.Mapped(t_func.type(), retInput, t_func.minValue(), t_func.maxValue());
 
         } else if (func instanceof DensityFunctions.Spline){
