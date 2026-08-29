@@ -212,7 +212,10 @@ public class NoiseUndergroundRiver {
 	protected final int layerIndex = ColumnCache.nextRiverIndex();
 
 	protected final boolean cachedIsOutOfBounds(int x, int z) {
-		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		return this.cachedIsOutOfBounds(ColumnCache.get().column(x, z), x, z);
+	}
+
+	protected final boolean cachedIsOutOfBounds(ColumnCache.Column col, int x, int z) {
 		if ((col.riverFlags[layerIndex] & ColumnCache.F_OUT_OF_BOUNDS) == 0) {
 			col.riverOutOfBounds[layerIndex] = this.isOutOfBounds(x, z);
 			col.riverFlags[layerIndex] |= ColumnCache.F_OUT_OF_BOUNDS;
@@ -221,7 +224,10 @@ public class NoiseUndergroundRiver {
 	}
 
 	protected final float cachedNoise2D(int x, int z) {
-		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		return this.cachedNoise2D(ColumnCache.get().column(x, z), x, z);
+	}
+
+	protected final float cachedNoise2D(ColumnCache.Column col, int x, int z) {
 		if ((col.riverFlags[layerIndex] & ColumnCache.F_NOISE_2D) == 0) {
 			col.riverNoise2D[layerIndex] = this.getNoise2D(x, z);
 			col.riverFlags[layerIndex] |= ColumnCache.F_NOISE_2D;
@@ -230,7 +236,10 @@ public class NoiseUndergroundRiver {
 	}
 
 	protected final int cachedCaveY(int x, int z) {
-		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		return this.cachedCaveY(ColumnCache.get().column(x, z), x, z);
+	}
+
+	protected final int cachedCaveY(ColumnCache.Column col, int x, int z) {
 		if ((col.riverFlags[layerIndex] & ColumnCache.F_CAVE_Y) == 0) {
 			col.riverCaveY[layerIndex] = this.getCaveY(this.getCaveYNoise(x, z));
 			col.riverFlags[layerIndex] |= ColumnCache.F_CAVE_Y;
@@ -239,7 +248,10 @@ public class NoiseUndergroundRiver {
 	}
 
 	protected final float cachedWarpedNoise(int x, int z) {
-		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		return this.cachedWarpedNoise(ColumnCache.get().column(x, z), x, z);
+	}
+
+	protected final float cachedWarpedNoise(ColumnCache.Column col, int x, int z) {
 		if ((col.riverFlags[layerIndex] & ColumnCache.F_WARPED) == 0) {
 			col.riverWarped[layerIndex] = this.getWarpedNoise(x, z);
 			col.riverFlags[layerIndex] |= ColumnCache.F_WARPED;
@@ -250,44 +262,64 @@ public class NoiseUndergroundRiver {
 	/*
 	 * Do not edit below
 	 */
+	/*
+	 * Column-taking forms. NoiseChunkMixinUtils asks all eleven layers about the same
+	 * (x, z), and every internal probe below stays in that column -- only y moves --
+	 * so the caller resolves the column once and threads it through instead of each
+	 * layer re-resolving it. Neighbour columns (x+-1, z+-1) still resolve their own.
+	 */
 	public boolean isLava(int x, int y, int z) {
 		if(this.getLiquidType() != Blocks.LAVA) {
 			return false;
 		}
+		return this.isLava(ColumnCache.get().column(x, z), x, y, z);
+	}
 
-		if(this.cachedIsOutOfBounds(x, z)) {
+	public boolean isLava(ColumnCache.Column col, int x, int y, int z) {
+		if(this.getLiquidType() != Blocks.LAVA) {
 			return false;
 		}
 
-		if(this.cachedNoise2D(x, z) < 0.75){
+		if(this.cachedIsOutOfBounds(col, x, z)) {
 			return false;
 		}
 
-		if(this.cachedCaveY(x, z) != y) {
+		if(this.cachedNoise2D(col, x, z) < 0.75){
 			return false;
 		}
 
-		return this.cachedWarpedNoise(x, z) > NOISE_CUTOFF_RIVER;
+		if(this.cachedCaveY(col, x, z) != y) {
+			return false;
+		}
+
+		return this.cachedWarpedNoise(col, x, z) > NOISE_CUTOFF_RIVER;
 	}
 	
 	public boolean isWater(int x, int y, int z) {
 		if(this.getLiquidType() != Blocks.WATER) {
 			return false;
 		}
+		return this.isWater(ColumnCache.get().column(x, z), x, y, z);
+	}
 
-		if(this.cachedIsOutOfBounds(x, z)) {
+	public boolean isWater(ColumnCache.Column col, int x, int y, int z) {
+		if(this.getLiquidType() != Blocks.WATER) {
 			return false;
 		}
 
-		if(this.cachedNoise2D(x, z) < 0.75){
+		if(this.cachedIsOutOfBounds(col, x, z)) {
 			return false;
 		}
 
-		if(this.cachedCaveY(x, z) != y) {
+		if(this.cachedNoise2D(col, x, z) < 0.75){
 			return false;
 		}
 
-		return this.cachedWarpedNoise(x, z) > NOISE_CUTOFF_RIVER;
+		if(this.cachedCaveY(col, x, z) != y) {
+			return false;
+		}
+
+		return this.cachedWarpedNoise(col, x, z) > NOISE_CUTOFF_RIVER;
 	}
 	
 	/**
@@ -297,16 +329,20 @@ public class NoiseUndergroundRiver {
 	 * the column cache, so this is a handful of array lookups.
 	 */
 	public boolean isBoundaryColumn(int x, int z) {
-		if(this.cachedIsOutOfBounds(x, z)) {
+		return this.isBoundaryColumn(ColumnCache.get().column(x, z), x, z);
+	}
+
+	public boolean isBoundaryColumn(ColumnCache.Column col, int x, int z) {
+		if(this.cachedIsOutOfBounds(col, x, z)) {
 			return false;
 		}
 
 		//was 0.75
-		if(this.cachedNoise2D(x, z) < 0.75){
+		if(this.cachedNoise2D(col, x, z) < 0.75){
 			return false;
 		}
 
-		float noise = this.cachedWarpedNoise(x, z);
+		float noise = this.cachedWarpedNoise(col, x, z);
 		boolean shouldCarveRiver = noise > NOISE_CUTOFF_RIVER;
 		if(shouldCarveRiver) {
 			return false;
@@ -391,53 +427,86 @@ public class NoiseUndergroundRiver {
 	}
 
 	//checkIfInRiver = true for the noise mixin, false = if it's called by waterfall function
+	/**
+	 * Everything this predicate reads apart from the final comparison depends only on
+	 * (x, z), so the whole thing collapses to a single y per column per layer.
+	 *
+	 * The original returned, for the first neighbour direction whose warped noise
+	 * cleared the cutoff:
+	 *
+	 *     y == neighborY && y_o != y && neighborY < y_o
+	 *
+	 * Given y == neighborY, the middle clause says y_o != neighborY, which is already
+	 * implied by neighborY < y_o -- so it reduces to y == neighborY && neighborY < y_o.
+	 * That makes neighborY (when it beats y_o) the one and only y that can succeed.
+	 */
 	public boolean isBelowWaterfallSupport(int x, int y, int z) {
-		if(this.cachedIsOutOfBounds(x, z)) {
-			return false;
+		return y == this.cachedWaterfallSupportY(x, z);
+	}
+
+	public boolean isBelowWaterfallSupport(ColumnCache.Column col, int x, int y, int z) {
+		return y == this.cachedWaterfallSupportY(col, x, z);
+	}
+
+	protected final int cachedWaterfallSupportY(int x, int z) {
+		return this.cachedWaterfallSupportY(ColumnCache.get().column(x, z), x, z);
+	}
+
+	protected final int cachedWaterfallSupportY(ColumnCache.Column col, int x, int z) {
+		if ((col.riverFlags[layerIndex] & ColumnCache.F_WATERFALL) == 0) {
+			col.riverWaterfallSupportY[layerIndex] = this.computeWaterfallSupportY(col, x, z);
+			col.riverFlags[layerIndex] |= ColumnCache.F_WATERFALL;
+		}
+		return col.riverWaterfallSupportY[layerIndex];
+	}
+
+	private int computeWaterfallSupportY(ColumnCache.Column col, int x, int z) {
+		if(this.cachedIsOutOfBounds(col, x, z)) {
+			return ColumnCache.NO_WATERFALL_SUPPORT;
 		}
 
-		if(this.cachedNoise2D(x, z) < 0.75){
-			return false;
+		if(this.cachedNoise2D(col, x, z) < 0.75){
+			return ColumnCache.NO_WATERFALL_SUPPORT;
 		}
-		
-		float noise = this.cachedWarpedNoise(x, z);
-		boolean noiseAboveCutoff = noise > NOISE_CUTOFF_RIVER;
 
-		int y_o = this.cachedCaveY(x, z);
+		int y_o = this.cachedCaveY(col, x, z);
+
+		// First matching direction wins, in the original's order.
+		int neighborY;
 		if(this.cachedWarpedNoise(x + 1, z) > NOISE_CUTOFF_RIVER) {
-			int neighborY = this.cachedCaveY(x + 1, z);
-			return y == neighborY && (y_o != y) && neighborY < y_o;
+			neighborY = this.cachedCaveY(x + 1, z);
+		} else if(this.cachedWarpedNoise(x - 1, z) > NOISE_CUTOFF_RIVER) {
+			neighborY = this.cachedCaveY(x - 1, z);
+		} else if(this.cachedWarpedNoise(x, z + 1) > NOISE_CUTOFF_RIVER) {
+			neighborY = this.cachedCaveY(x, z + 1);
+		} else if(this.cachedWarpedNoise(x, z - 1) > NOISE_CUTOFF_RIVER) {
+			neighborY = this.cachedCaveY(x, z - 1);
+		} else {
+			return ColumnCache.NO_WATERFALL_SUPPORT;
 		}
-		if(this.cachedWarpedNoise(x - 1, z) > NOISE_CUTOFF_RIVER) {
-			int neighborY = this.cachedCaveY(x - 1, z);
-			return y ==neighborY && y_o != y && neighborY < y_o;
-		}
-		if(this.cachedWarpedNoise(x, z + 1) > NOISE_CUTOFF_RIVER) {
-			int neighborY = this.cachedCaveY(x, z + 1);
-			return y == neighborY && y_o != y && neighborY < y_o;
-		}
-		if(this.cachedWarpedNoise(x, z - 1) > NOISE_CUTOFF_RIVER) {
-			int neighborY = this.cachedCaveY(x, z - 1);
-			return y == neighborY && y_o != y && neighborY < y_o;
-		}
-		
-		return false;
+
+		return neighborY < y_o ? neighborY : ColumnCache.NO_WATERFALL_SUPPORT;
 	}
 
 	
 	public boolean isBelowRiverSupport(int x, int y, int z) {
+		return this.isBelowRiverSupport(ColumnCache.get().column(x, z), x, y, z);
+	}
+
+	// y+1 and y+2 are in the same column, so one resolution covers both.
+	public boolean isBelowRiverSupport(ColumnCache.Column col, int x, int y, int z) {
 		if(this.getLiquidType() == Blocks.LAVA) {
-			if(this.isLava(x, y + 1, z)) {
+			if(this.isLava(col, x, y + 1, z)) {
 				return true;
 			}
-			if(this.isLava(x, y + 2, z)) {
+			if(this.isLava(col, x, y + 2, z)) {
 				return true;
 			}
 		} else {
-			if(this.isWater(x, y + 1, z)) {
+			if(this.isWater(col, x, y + 1, z)) {
 				return true;
 			}
-			if(this.isWater(x, y + 2, z)) {
+			if(this.isWater(col, x, y + 2, z)) {
 				return true;
 			}
 		}
@@ -446,15 +515,20 @@ public class NoiseUndergroundRiver {
 	}
 	
 	public boolean isAir(int x, int y, int z) {
-		if(this.cachedIsOutOfBounds(x, z)) {
+		return this.isAir(ColumnCache.get().column(x, z), x, y, z);
+	}
+
+	// The roof probes only move y, so they stay in this column too.
+	public boolean isAir(ColumnCache.Column col, int x, int y, int z) {
+		if(this.cachedIsOutOfBounds(col, x, z)) {
 			return false;
 		}
 
-		if(this.cachedNoise2D(x, z) < 0.75){
+		if(this.cachedNoise2D(col, x, z) < 0.75){
 			return false;
 		}
 		
-		float noise = this.cachedWarpedNoise(x, z);
+		float noise = this.cachedWarpedNoise(col, x, z);
 		if(noise <= NOISE_CUTOFF_RIVER) {
 			return false;
 		}
@@ -463,9 +537,9 @@ public class NoiseUndergroundRiver {
 			return false;
 		}
 		
-		if(isRiver(x, y - 1, z)) {
+		if(isRiver(col, x, y - 1, z)) {
 			return true;
-		} else if(isRiver(x, y - 2, z)) {
+		} else if(isRiver(col, x, y - 2, z)) {
 			return true;
 		}
 
@@ -478,7 +552,7 @@ public class NoiseUndergroundRiver {
 		int topDelta = noiseCutoffCeiling + 2;
 		for(int i = 1; i < noiseCutoffCeiling; i++) {
 			//level.setBlockState(curPos.above(2 + i), Blocks.AIR.defaultBlockState(), false);
-			if(isRiver(x, y - (2 + i), z)) {
+			if(isRiver(col, x, y - (2 + i), z)) {
 				return true;
 			}
 		}
@@ -487,10 +561,14 @@ public class NoiseUndergroundRiver {
 	}
 	
 	protected boolean isRiver(int x, int y, int z) {
+		return this.isRiver(ColumnCache.get().column(x, z), x, y, z);
+	}
+
+	protected boolean isRiver(ColumnCache.Column col, int x, int y, int z) {
 		if(this.getLiquidType() == Blocks.LAVA) {
-			return this.isLava(x, y, z);
+			return this.isLava(col, x, y, z);
 		} else {
-			return this.isWater(x, y, z);
+			return this.isWater(col, x, y, z);
 		}
 	}
 }

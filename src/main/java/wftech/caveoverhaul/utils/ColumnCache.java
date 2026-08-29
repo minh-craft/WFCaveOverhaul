@@ -17,6 +17,9 @@ public final class ColumnCache {
 
 	/** Upper bound on layer count. 11 rivers / 8 caverns today; headroom for more. */
 	public static final int RIVER_LAYERS = 32;
+
+	/** Sentinel for "this column supports no waterfall" -- outside any real y. */
+	public static final int NO_WATERFALL_SUPPORT = Integer.MIN_VALUE;
 	public static final int CAVERN_LAYERS = 32;
 
 	/** 64 x 64 direct-mapped window. */
@@ -27,6 +30,7 @@ public final class ColumnCache {
 	public static final byte F_NOISE_2D = 2;
 	public static final byte F_CAVE_Y = 4;
 	public static final byte F_WARPED = 8;
+	public static final byte F_WATERFALL = 16;
 
 	public static final byte F_CAVERN = 1;
 
@@ -57,15 +61,30 @@ public final class ColumnCache {
 		public final float[] riverWarped = new float[RIVER_LAYERS];
 		public final byte[] riverFlags = new byte[RIVER_LAYERS];
 
+		/**
+		 * The single y at which isBelowWaterfallSupport() is true for this layer in this
+		 * column, or NO_WATERFALL_SUPPORT. Everything that predicate reads apart from the
+		 * final comparison is (x, z)-only, so the per-block test reduces to y == this.
+		 */
+		public final int[] riverWaterfallSupportY = new int[RIVER_LAYERS];
+
 		public final int[] cavernCaveHeight = new int[CAVERN_LAYERS];
 		public final int[] cavernCaveY = new int[CAVERN_LAYERS];
 		public final byte[] cavernFlags = new byte[CAVERN_LAYERS];
+
+		/**
+		 * Whether ANY river layer's isBoundaryColumn() holds here. shouldSetToStone ORs
+		 * that across all eleven layers, and it cannot change down the column.
+		 */
+		public boolean anyBoundaryColumn;
+		public boolean anyBoundaryColumnComputed;
 
 		private void bind(long key, int gen) {
 			this.key = key;
 			this.gen = gen;
 			Arrays.fill(riverFlags, (byte) 0);
 			Arrays.fill(cavernFlags, (byte) 0);
+			anyBoundaryColumnComputed = false;
 		}
 	}
 

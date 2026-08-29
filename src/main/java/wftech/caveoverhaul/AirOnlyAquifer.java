@@ -101,29 +101,27 @@ public class AirOnlyAquifer implements Aquifer {
 			return state;
 		}
 		
-		int topHeight = this.level.getHeight(Types.WORLD_SURFACE_WG, ctx.blockX(), ctx.blockZ());
-		if(ctx.blockY() >= (topHeight - 1) && !this.exposeToAir) {
-			return state;
-		}
-		
-		int topHeight_1 = this.level.getHeight(Types.WORLD_SURFACE_WG, ctx.blockX() + 1, ctx.blockZ());
-		if(ctx.blockY() >= (topHeight_1 - 2) && !this.exposeToAir) {
-			return state;
-		}
-		
-		int topHeight_2 = this.level.getHeight(Types.WORLD_SURFACE_WG, ctx.blockX() - 1, ctx.blockZ());
-		if(ctx.blockY() >= (topHeight_2 - 2) && !this.exposeToAir) {
-			return state;
-		}
-		
-		int topHeight_3 = this.level.getHeight(Types.WORLD_SURFACE_WG, ctx.blockX(), ctx.blockZ() + 1);
-		if(ctx.blockY() >= (topHeight_3 - 2) && !this.exposeToAir) {
-			return state;
-		}
-		
-		int topHeight_4 = this.level.getHeight(Types.WORLD_SURFACE_WG, ctx.blockX(), ctx.blockZ() - 1);
-		if(ctx.blockY() >= (topHeight_4 - 2) && !this.exposeToAir) {
-			return state;
+		// topHeight is needed below regardless; the four neighbour heights are only ever
+		// read by these !exposeToAir guards, so on an air-exposed carve they were four
+		// heightmap lookups whose result could not affect anything.
+		int topHeight = this.level.getHeight(Types.WORLD_SURFACE_WG, bx, bz);
+
+		if(!this.exposeToAir) {
+			if(by >= (topHeight - 1)) {
+				return state;
+			}
+			if(by >= (this.level.getHeight(Types.WORLD_SURFACE_WG, bx + 1, bz) - 2)) {
+				return state;
+			}
+			if(by >= (this.level.getHeight(Types.WORLD_SURFACE_WG, bx - 1, bz) - 2)) {
+				return state;
+			}
+			if(by >= (this.level.getHeight(Types.WORLD_SURFACE_WG, bx, bz + 1) - 2)) {
+				return state;
+			}
+			if(by >= (this.level.getHeight(Types.WORLD_SURFACE_WG, bx, bz - 1) - 2)) {
+				return state;
+			}
 		}
 
 		/*
