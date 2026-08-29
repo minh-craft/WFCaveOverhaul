@@ -26,6 +26,7 @@ import wftech.caveoverhaul.carvertypes.NoiseCavernTopLayer1;
 import wftech.caveoverhaul.carvertypes.NoiseCavernTopLayer2;
 import wftech.caveoverhaul.carvertypes.NoiseCavernTopLayer3;
 import wftech.caveoverhaul.carvertypes.rivers.*;
+import wftech.caveoverhaul.utils.BlockMemo;
 import wftech.caveoverhaul.utils.IMixinHelperNoiseChunk;
 import wftech.caveoverhaul.utils.NoiseChunkMixinUtils;
 
@@ -69,6 +70,9 @@ public class NoiseChunkMixin implements IMixinHelperNoiseChunk {
 		this.surfaceLevelKeys = new long[256];
 		this.surfaceLevelValues = new int[256];
 		Arrays.fill(this.surfaceLevelValues, Integer.MIN_VALUE);
+
+		// int2/int3 are firstNoiseX/firstNoiseZ -- this chunk's block origin.
+		BlockMemo.beginChunk(int2, int3, noiseSettings.minY(), noiseSettings.height());
 	}
 
 	private int caveoverhaul$preliminarySurfaceLevel(NoiseChunk chunk, int x, int z) {

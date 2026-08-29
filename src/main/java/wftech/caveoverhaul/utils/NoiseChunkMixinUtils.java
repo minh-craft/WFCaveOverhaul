@@ -13,7 +13,28 @@ import wftech.caveoverhaul.carvertypes.rivers.*;
 
 public class NoiseChunkMixinUtils {
 	
+	/**
+	 * topY is not read by this predicate, so the result is a pure function of
+	 * (x, y, z) and can be memoised per chunk. isBoundaryTail asks about nine
+	 * positions per call, overlapping heavily with its neighbours' nine.
+	 */
 	public static boolean shouldSetToWater(int topY, int x, int y, int z) {
+		BlockMemo memo = BlockMemo.get();
+		int slot = memo.slot(x, y, z);
+
+		if (slot < 0) {
+			return shouldSetToWaterUncached(x, y, z);
+		}
+		if (memo.isComputed(slot, BlockMemo.WATER)) {
+			return memo.value(slot, BlockMemo.WATER);
+		}
+
+		boolean result = shouldSetToWaterUncached(x, y, z);
+		memo.store(slot, BlockMemo.WATER, result);
+		return result;
+	}
+
+	private static boolean shouldSetToWaterUncached(int x, int y, int z) {
 
 		if(NoiseUndergroundRiver_Layer1_Lava1.INSTANCE.isWater(x, y, z)) {
 			return true;
@@ -42,11 +63,38 @@ public class NoiseChunkMixinUtils {
 		return false;		
 	}
 	
+	/**
+	 * Only the leading cavern check reads topY, and only below y = -55. The river
+	 * half underneath is a pure function of (x, y, z), so that half is memoised and
+	 * the topY-dependent half is left alone -- evaluated first, exactly as before.
+	 */
 	public static boolean shouldSetToLava(int topY, int x, int y, int z) {
 
 		if(y <= -55 && shouldSetToAirCaverns(topY, x, y, z)) {
 			return true;
 		}
+
+		return shouldSetToLavaRivers(x, y, z);
+	}
+
+	/** The river half of shouldSetToLava: lava placed by a river layer, memoised. */
+	public static boolean shouldSetToLavaRivers(int x, int y, int z) {
+		BlockMemo memo = BlockMemo.get();
+		int slot = memo.slot(x, y, z);
+
+		if (slot < 0) {
+			return shouldSetToLavaRiversUncached(x, y, z);
+		}
+		if (memo.isComputed(slot, BlockMemo.LAVA_RIVERS)) {
+			return memo.value(slot, BlockMemo.LAVA_RIVERS);
+		}
+
+		boolean result = shouldSetToLavaRiversUncached(x, y, z);
+		memo.store(slot, BlockMemo.LAVA_RIVERS, result);
+		return result;
+	}
+
+	private static boolean shouldSetToLavaRiversUncached(int x, int y, int z) {
 
 		if(NoiseUndergroundRiver_Layer1_Lava1.INSTANCE.isLava(x, y, z)) {
 			return true;
@@ -64,27 +112,21 @@ public class NoiseChunkMixinUtils {
 	
 	public static boolean shouldSetToStone(int topY, int x, int y, int z) {
 
-		if(NoiseUndergroundRiver_Layer1_Lava1.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer1_Lava2.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer2_Lava.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer3_Lava.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer3_Water.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer4_Water1.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer4_Water2.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer5_Water.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer6_Water.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer7_Water.INSTANCE.isBelowRiverSupport(x, y, z)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer8_Water.INSTANCE.isBelowRiverSupport(x, y, z)) {
+		/*
+		 * isBelowRiverSupport(x, y, z) for one layer is just
+		 *
+		 *     L.isRiver(x, y+1, z) || L.isRiver(x, y+2, z)
+		 *
+		 * where isRiver dispatches to isLava for the lava layers and isWater for the
+		 * water layers. OR-ing that across every layer therefore equals
+		 *
+		 *     (any river liquid at y+1) || (any river liquid at y+2)
+		 *
+		 * and "any river liquid" is exactly shouldSetToLavaRivers || shouldSetToWater --
+		 * both memoised. Eleven layers x two probes collapses to four memo lookups.
+		 */
+		if(shouldSetToLavaRivers(x, y + 1, z) || shouldSetToWater(topY, x, y + 1, z)
+				|| shouldSetToLavaRivers(x, y + 2, z) || shouldSetToWater(topY, x, y + 2, z)) {
 			return true;
 		}
 
