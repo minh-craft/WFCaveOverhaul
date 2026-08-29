@@ -112,27 +112,28 @@ public class NoiseChunkMixinUtils {
 			return true;
 		}
 
-		if(NoiseUndergroundRiver_Layer1_Lava1.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer1_Lava2.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer2_Lava.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer3_Lava.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer3_Water.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer4_Water1.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer4_Water2.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer5_Water.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer6_Water.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer7_Water.INSTANCE.isBoundary(x, y, z, true)) {
-			return true;
-		} else if(NoiseUndergroundRiver_Layer8_Water.INSTANCE.isBoundary(x, y, z, true)) {
+		/*
+		 * isBoundary() splits into a per-layer column test and a layer-independent
+		 * tail. Since the tail is the same for every layer,
+		 *
+		 *     OR_layer (column_layer AND tail)  ==  (OR_layer column_layer) AND tail
+		 *
+		 * so the expensive tail runs once here instead of up to eleven times.
+		 */
+		boolean anyBoundaryColumn =
+				NoiseUndergroundRiver_Layer1_Lava1.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer1_Lava2.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer2_Lava.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer3_Lava.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer3_Water.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer4_Water1.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer4_Water2.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer5_Water.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer6_Water.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer7_Water.INSTANCE.isBoundaryColumn(x, z)
+				|| NoiseUndergroundRiver_Layer8_Water.INSTANCE.isBoundaryColumn(x, z);
+
+		if(anyBoundaryColumn && NoiseUndergroundRiver.isBoundaryTail(x, y, z)) {
 			return true;
 		}
 		

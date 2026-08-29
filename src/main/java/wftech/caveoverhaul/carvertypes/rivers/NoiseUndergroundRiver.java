@@ -290,8 +290,13 @@ public class NoiseUndergroundRiver {
 		return this.cachedWarpedNoise(x, z) > NOISE_CUTOFF_RIVER;
 	}
 	
-	//checkIfInRiver = true for the noise mixin, false = if it's called by waterfall function
-	public boolean isBoundary(int x, int y, int z, boolean checkIfInRiver) {
+	/**
+	 * The per-layer half of isBoundary(): does this layer's column qualify at all?
+	 *
+	 * Depends only on (x, z) -- never on y -- and every value it reads is already in
+	 * the column cache, so this is a handful of array lookups.
+	 */
+	public boolean isBoundaryColumn(int x, int z) {
 		if(this.cachedIsOutOfBounds(x, z)) {
 			return false;
 		}
@@ -300,12 +305,25 @@ public class NoiseUndergroundRiver {
 		if(this.cachedNoise2D(x, z) < 0.75){
 			return false;
 		}
-		
+
 		float noise = this.cachedWarpedNoise(x, z);
 		boolean shouldCarveRiver = noise > NOISE_CUTOFF_RIVER;
 		if(shouldCarveRiver) {
 			return false;
 		}
+
+		return true;
+	}
+
+	/**
+	 * The layer-independent half of isBoundary().
+	 *
+	 * Nothing below reads `this` -- it is a pure function of (x, y, z) -- yet
+	 * shouldSetToStone() used to re-run it once per river layer, computing the same
+	 * answer up to eleven times per block. Callers should evaluate it once, after
+	 * establishing that at least one layer's isBoundaryColumn() matched.
+	 */
+	public static boolean isBoundaryTail(int x, int y, int z) {
 
 		//float yLevelNoise_o = this.getCaveYNoise(x, z);
 		//int y_o = this.getCaveY(yLevelNoise_o);
@@ -360,6 +378,16 @@ public class NoiseUndergroundRiver {
 		}
 		
 		return false;
+	}
+
+	/**
+	 * Original single-layer entry point, kept for callers outside shouldSetToStone().
+	 *
+	 * checkIfInRiver = true for the noise mixin, false = if it's called by waterfall
+	 * function. (It has never been read.)
+	 */
+	public boolean isBoundary(int x, int y, int z, boolean checkIfInRiver) {
+		return this.isBoundaryColumn(x, z) && isBoundaryTail(x, y, z);
 	}
 
 	//checkIfInRiver = true for the noise mixin, false = if it's called by waterfall function
