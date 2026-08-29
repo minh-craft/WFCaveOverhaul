@@ -39,6 +39,42 @@ public class AirOnlyAquifer implements Aquifer {
 		this.z = blockZ;
 	}
 
+	/**
+	 * Scratch position for block lookups. Carving runs single-threaded per chunk and
+	 * each carve builds its own aquifers, so one mutable position per instance is
+	 * safe and saves an allocation on every neighbour probe.
+	 */
+	private final BlockPos.MutableBlockPos scratch = new BlockPos.MutableBlockPos();
+
+	/*
+	 * The carver's inner loop already rules out water and stone at the block it is
+	 * about to carve -- it skips the block otherwise -- and both of those predicates
+	 * ignore topY, so re-asking here with a different topY cannot change the answer.
+	 * (shouldSetToLava does consult topY below y = -55, so it is still re-checked.)
+	 *
+	 * The carver marks the exact position it verified and clears it immediately
+	 * afterwards, so a query about any other position falls back to the full checks.
+	 */
+	private int clearedX = Integer.MIN_VALUE;
+	private int clearedY = Integer.MIN_VALUE;
+	private int clearedZ = Integer.MIN_VALUE;
+
+	public void markWaterAndStoneRuledOut(int x, int y, int z) {
+		this.clearedX = x;
+		this.clearedY = y;
+		this.clearedZ = z;
+	}
+
+	public void clearRuledOut() {
+		this.clearedX = Integer.MIN_VALUE;
+		this.clearedY = Integer.MIN_VALUE;
+		this.clearedZ = Integer.MIN_VALUE;
+	}
+
+	private BlockState stateAt(int x, int y, int z) {
+		return this.level.getBlockState(this.scratch.set(x, y, z));
+	}
+
 	public boolean isLiquid(BlockState state) {
 		return state.getBlock() == Blocks.LAVA || state.getBlock() == Blocks.WATER || state.liquid();
 	}
@@ -50,7 +86,11 @@ public class AirOnlyAquifer implements Aquifer {
 			return Blocks.AIR.defaultBlockState();
 		}
 		
-		BlockState state = this.level.getBlockState(new BlockPos(ctx.blockX(), ctx.blockY(), ctx.blockZ()));
+		int bx = ctx.blockX();
+		int by = ctx.blockY();
+		int bz = ctx.blockZ();
+
+		BlockState state = this.stateAt(bx, by, bz);
 
 		if (ctx.blockY() <= (-64 + 9) && state != null && state.getBlock() == Blocks.LAVA) {
 			return state;
@@ -86,58 +126,54 @@ public class AirOnlyAquifer implements Aquifer {
 			return state;
 		}
 
-		BlockPos basePos = new BlockPos(ctx.blockX(), ctx.blockY(), ctx.blockZ());
-		BlockPos pos_n = new BlockPos(ctx.blockX(), ctx.blockY(), ctx.blockZ() - 1);
-		BlockPos pos_s = new BlockPos(ctx.blockX(), ctx.blockY(), ctx.blockZ() + 1);
-		BlockPos pos_e = new BlockPos(ctx.blockX() + 1, ctx.blockY(), ctx.blockZ());
-		BlockPos pos_w = new BlockPos(ctx.blockX() - 1, ctx.blockY(), ctx.blockZ());
-		BlockPos pos_u = new BlockPos(ctx.blockX(), ctx.blockY() + 1, ctx.blockZ());
-		BlockPos pos_u2 = new BlockPos(ctx.blockX(), ctx.blockY() + 2, ctx.blockZ());
-		BlockPos pos_u3 = new BlockPos(ctx.blockX(), ctx.blockY() + 3, ctx.blockZ());
-		
-		ChunkPos cbasePos = new ChunkPos(basePos);
-		ChunkPos cpos_n = new ChunkPos(pos_n);
-		ChunkPos cpos_s = new ChunkPos(pos_s);
-		ChunkPos cpos_e = new ChunkPos(pos_e);
-		ChunkPos cpos_w = new ChunkPos(pos_w);
+		/*
+		 * The neighbour checks below used to allocate eight BlockPos and five ChunkPos
+		 * per call, and read all seven neighbour states up front even though the checks
+		 * short-circuit. new ChunkPos(pos) is just (pos.getX() >> 4, pos.getZ() >> 4),
+		 * so "same chunk" is an integer comparison -- and a horizontal step of one only
+		 * ever changes the axis it moves along, so only that axis needs testing.
+		 *
+		 * getBlockState is a pure read, so deferring each one behind its own guard
+		 * changes nothing except how many of them run.
+		 */
+		int cx = bx >> 4;
+		int cz = bz >> 4;
 
-		BlockState state_n = this.level.getBlockState(pos_n);
-		BlockState state_s = this.level.getBlockState(pos_s);
-		BlockState state_e = this.level.getBlockState(pos_e);
-		BlockState state_w = this.level.getBlockState(pos_w);
-		BlockState state_u = this.level.getBlockState(pos_u);
-		BlockState state_u2 = this.level.getBlockState(pos_u2);
-		BlockState state_u3 = this.level.getBlockState(pos_u3);
-		
-		if(cbasePos.x == cpos_w.x && cbasePos.z == cpos_w.z && this.isLiquid(state_w)) {
+		if(cx == ((bx - 1) >> 4) && this.isLiquid(this.stateAt(bx - 1, by, bz))) {
 			return state;
 		}
-		if(cbasePos.x == cpos_e.x && cbasePos.z == cpos_e.z && this.isLiquid(state_e)) {
+		if(cx == ((bx + 1) >> 4) && this.isLiquid(this.stateAt(bx + 1, by, bz))) {
 			return state;
 		}
-		if(cbasePos.x == cpos_n.x && cbasePos.z == cpos_n.z && this.isLiquid(state_n)) {
+		if(cz == ((bz - 1) >> 4) && this.isLiquid(this.stateAt(bx, by, bz - 1))) {
 			return state;
 		}
-		
-		if(cbasePos.x == cpos_s.x && cbasePos.z == cpos_s.z && this.isLiquid(state_s)) {
+
+		if(cz == ((bz + 1) >> 4) && this.isLiquid(this.stateAt(bx, by, bz + 1))) {
 			return state;
 		}
-		
+
 		///tp -1042 63.37 -54.94
-		if(this.isLiquid(state_u) || this.isLiquid(state_u2) || this.isLiquid(state_u3)) {
+		if(this.isLiquid(this.stateAt(bx, by + 1, bz))
+				|| this.isLiquid(this.stateAt(bx, by + 2, bz))
+				|| this.isLiquid(this.stateAt(bx, by + 3, bz))) {
 			return state;
 		}
 		
 		
-		if(NoiseChunkMixinUtils.shouldSetToLava(topHeight, ctx.blockX(), ctx.blockY(), ctx.blockZ())) {
+		boolean ruledOut = bx == this.clearedX && by == this.clearedY && bz == this.clearedZ;
+
+		// Every branch returns the same value, so skipping ones already known false
+		// cannot change the outcome -- only how much work runs.
+		if(NoiseChunkMixinUtils.shouldSetToLava(topHeight, bx, by, bz)) {
 			return state;
-		} else if(NoiseChunkMixinUtils.shouldSetToWater(topHeight, ctx.blockX(), ctx.blockY(), ctx.blockZ())) {
+		} else if(!ruledOut && NoiseChunkMixinUtils.shouldSetToWater(topHeight, bx, by, bz)) {
 			return state;
-		} else if(NoiseChunkMixinUtils.shouldSetToStone(topHeight, ctx.blockX(), ctx.blockY(), ctx.blockZ())) {
+		} else if(!ruledOut && NoiseChunkMixinUtils.shouldSetToStone(topHeight, bx, by, bz)) {
 			return state;
-		} else if(NoiseChunkMixinUtils.shouldSetToLava(topHeight, ctx.blockX(), ctx.blockY() + 1, ctx.blockZ())) {
+		} else if(NoiseChunkMixinUtils.shouldSetToLava(topHeight, bx, by + 1, bz)) {
 			return state;
-		} else if(NoiseChunkMixinUtils.shouldSetToWater(topHeight, ctx.blockX(), ctx.blockY() + 1, ctx.blockZ())) {
+		} else if(!ruledOut && NoiseChunkMixinUtils.shouldSetToWater(topHeight, bx, by + 1, bz)) {
 			return state;
 		}
 

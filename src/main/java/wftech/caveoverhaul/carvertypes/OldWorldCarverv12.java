@@ -1,7 +1,5 @@
 package wftech.caveoverhaul.carvertypes;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Random;
 import java.util.function.Function;
 
@@ -204,13 +202,9 @@ public class OldWorldCarverv12 extends CaveWorldCarver {
 		    CarvingMask carvingMask,
 		    boolean surface) {
 		
-	    boolean initialFlag;
 	    Random random = new Random(seed);
-	    Aquifer aquifer = new AirOnlyAquifer(chunkPrimer, surface ? true : random.nextFloat() <=  Config.settings.get(Config.KEY_CAVE_AIR_EXPOSURE));
+	    AirOnlyAquifer aquifer = new AirOnlyAquifer(chunkPrimer, surface ? true : random.nextFloat() <=  Config.settings.get(Config.KEY_CAVE_AIR_EXPOSURE));
 	    
-	    int skipEvery = 0;
-	    MutableBlockPos mbPosCheckAir = new MutableBlockPos();
-	    List<BlockPos> airPosList = new ArrayList<>();
 
 	    double startX = chunkPrimer.getPos().getMiddleBlockX();
 	    double startZ = chunkPrimer.getPos().getMiddleBlockZ();
@@ -272,11 +266,6 @@ public class OldWorldCarverv12 extends CaveWorldCarver {
 	                return;
 	            }
 	            
-	            mbPosCheckAir.set(initialX, initialY, initialZ);
-	            boolean flagInAir = chunkPrimer.getBlockState(mbPosCheckAir).isAir();
-	            if(flagInAir) {
-	            	airPosList.add(new BlockPos((int) initialX, (int) initialY, (int) initialZ));
-	            }
 	
 	            if (initialX >= startX - 16.0 - yStepApprox * 2.0 && initialZ >= startZ - 16.0 - yStepApprox * 2.0 && initialX <= startX + 16.0 + yStepApprox * 2.0 && initialZ <= startZ + 16.0 + yStepApprox * 2.0) {
 	                int minX = Mth.floor(initialX - yStepApprox) - minBlockX - 1;
@@ -358,8 +347,13 @@ public class OldWorldCarverv12 extends CaveWorldCarver {
 	        	                    
 	                                mutableBlockPos.set(blockX, yIter, blockZ);
 	                                
+	                                // The five checks above just proved water/stone are
+	                                // absent here; let the aquifer reuse that instead of
+	                                // recomputing the whole pipeline.
+	                                aquifer.markWaterAndStoneRuledOut(blockX, yIter, blockZ);
 	                                this.carveBlock(context, configuration, chunkPrimer, biomeFunction, carvingMask, mutableBlockPos,
 	            	                        mutableBlockPos1, aquifer, shouldCarve);
+	                                aquifer.clearRuledOut();
 	                            }
 	                        }
 	                    }
