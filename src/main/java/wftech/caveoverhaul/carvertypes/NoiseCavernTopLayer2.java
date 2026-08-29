@@ -7,6 +7,7 @@ import wftech.caveoverhaul.fastnoise.FastNoiseLite;
 import wftech.caveoverhaul.fastnoise.FastNoiseLite.FractalType;
 import wftech.caveoverhaul.fastnoise.FastNoiseLite.NoiseType;
 import wftech.caveoverhaul.utils.FabricUtils;
+import wftech.caveoverhaul.utils.ColumnCache;
 
 //was NoiseCavernBaseFixFromNewCaves
 public class NoiseCavernTopLayer2 extends NoiseCavernBaseFixFromNewCaves {
@@ -77,28 +78,29 @@ public class NoiseCavernTopLayer2 extends NoiseCavernBaseFixFromNewCaves {
 		caveSizeNoise = tnoise;
 	}
 	
+	public static final int LAYER_INDEX = 6;
+
 	public static boolean shouldCarve(float x, float y, float z) {
-		/*
-		 * Put in subclass (copy and paste)
-		 */
 		int earlyXPos = (int) x;
 		int earlyZPos = (int) z;
-		
-		float caveHeightNoise = getCaveThicknessNoiseStatic(earlyXPos, earlyZPos);
-		int caveHeight = 0;
-		caveHeightNoise = ((1f + caveHeightNoise) / 2f) * (float) MAX_CAVE_SIZE_Y;
-		float caveHeightNoiseSquished = NoiseCavernBaseFixFromNewCaves.ySquish(caveHeightNoise);
-		caveHeight = (int) (caveHeightNoiseSquished * MAX_CAVE_SIZE_Y);
-		if(caveHeight <= 0) {
+
+		ColumnCache.Column col = ColumnCache.get().column(earlyXPos, earlyZPos);
+		if ((col.cavernFlags[LAYER_INDEX] & ColumnCache.F_CAVERN) == 0) {
+			int h = computeCaveHeight(getCaveThicknessNoiseStatic(earlyXPos, earlyZPos));
+			col.cavernCaveHeight[LAYER_INDEX] = h;
+			col.cavernCaveY[LAYER_INDEX] = h <= 0
+					? 0
+					: getCaveYStatic(clamp01(norm(getCaveYNoiseStatic(earlyXPos, earlyZPos))));
+			col.cavernFlags[LAYER_INDEX] = ColumnCache.F_CAVERN;
+		}
+
+		int caveHeight = col.cavernCaveHeight[LAYER_INDEX];
+		if (caveHeight <= 0) {
 			return false;
 		}
-		
-		float rawNoiseY = getCaveYNoiseStatic(earlyXPos, earlyZPos);
-		rawNoiseY = NoiseCavernBaseFixFromNewCaves.norm(rawNoiseY);
-		rawNoiseY = rawNoiseY > 1 ? 1 : (rawNoiseY < 0 ? 0 : rawNoiseY);
-		int caveY = getCaveYStatic(rawNoiseY);
-		
-		return NoiseCavernBaseFixFromNewCaves.shouldCarveBasedOnHeightStatic(x, y, z, caveHeight, caveY);
+
+		return NoiseCavernBaseFixFromNewCaves.shouldCarveBasedOnHeightStatic(
+				x, y, z, caveHeight, col.cavernCaveY[LAYER_INDEX]);
 	}
 	
 	public static float getCaveThicknessNoiseStatic(int x, int z) {

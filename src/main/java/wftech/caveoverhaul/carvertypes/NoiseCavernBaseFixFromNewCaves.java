@@ -137,7 +137,17 @@ public abstract class NoiseCavernBaseFixFromNewCaves {
 	public static float norm(float f) {
 		return (1f + f) / 2f;
 	}
-	
+
+	/** y-invariant half of shouldCarve(): thickness noise -> cave height in blocks. */
+	protected static int computeCaveHeight(float thicknessNoise) {
+		float n = ((1f + thicknessNoise) / 2f) * (float) MAX_CAVE_SIZE_Y;
+		return (int) (ySquish(n) * MAX_CAVE_SIZE_Y);
+	}
+
+	protected static float clamp01(float f) {
+		return f > 1f ? 1f : (f < 0f ? 0f : f);
+	}
+
     public int getCaveY(RandomSource p_230361_1_) {
 	    return p_230361_1_.nextInt(p_230361_1_.nextInt(p_230361_1_.nextInt(120 + 64) + 1) + 1) - 64;
     }

@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.Blocks;
 import wftech.caveoverhaul.fastnoise.FastNoiseLite;
 import wftech.caveoverhaul.fastnoise.FastNoiseLite.FractalType;
 import wftech.caveoverhaul.fastnoise.FastNoiseLite.NoiseType;
+import wftech.caveoverhaul.utils.ColumnCache;
 import wftech.caveoverhaul.utils.FabricUtils;
 import wftech.caveoverhaul.utils.NoiseChunkMixinUtils;
 
@@ -144,10 +145,6 @@ public class NoiseUndergroundRiver {
 			initDomainWarp();
 		}
 		
-		Integer[] offsetsX = {-101, 71, 53, 61, 3, 13};
-		//Integer[] offsetsY = {23, 29, 31, 37, 41};
-		Integer[] offsetsZ = {101, 67, 59, 41, 5, 7};
-
 		float warpX = xPos;
 		float warpZ = zPos;
 		for(int i = 0; i < 2; i++) {
@@ -174,11 +171,11 @@ public class NoiseUndergroundRiver {
 	}
 
 	public boolean isNearbyRiver(BlockPos bPos) {
-		if(this.isOutOfBounds(bPos.getX(), bPos.getZ())) {
+		if(this.cachedIsOutOfBounds(bPos.getX(), bPos.getZ())) {
 			return false;
 		}
 
-		if(this.getNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
+		if(this.cachedNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
 			return false;
 		}
 		
@@ -187,84 +184,105 @@ public class NoiseUndergroundRiver {
 
 	
 	/*
+	 * Column cache: every value below depends only on (x, z), never on y, so it is
+	 * resolved once per column per layer instead of once per block per layer.
+	 *
+	 * The wrappers call the virtual methods on a miss, so every per-subclass override
+	 * of isOutOfBounds / getCaveY / getCaveDetailsNoise2D keeps working untouched.
+	 */
+	protected final int layerIndex = ColumnCache.nextRiverIndex();
+
+	protected final boolean cachedIsOutOfBounds(int x, int z) {
+		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		if ((col.riverFlags[layerIndex] & ColumnCache.F_OUT_OF_BOUNDS) == 0) {
+			col.riverOutOfBounds[layerIndex] = this.isOutOfBounds(x, z);
+			col.riverFlags[layerIndex] |= ColumnCache.F_OUT_OF_BOUNDS;
+		}
+		return col.riverOutOfBounds[layerIndex];
+	}
+
+	protected final float cachedNoise2D(int x, int z) {
+		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		if ((col.riverFlags[layerIndex] & ColumnCache.F_NOISE_2D) == 0) {
+			col.riverNoise2D[layerIndex] = this.getNoise2D(x, z);
+			col.riverFlags[layerIndex] |= ColumnCache.F_NOISE_2D;
+		}
+		return col.riverNoise2D[layerIndex];
+	}
+
+	protected final int cachedCaveY(int x, int z) {
+		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		if ((col.riverFlags[layerIndex] & ColumnCache.F_CAVE_Y) == 0) {
+			col.riverCaveY[layerIndex] = this.getCaveY(this.getCaveYNoise(x, z));
+			col.riverFlags[layerIndex] |= ColumnCache.F_CAVE_Y;
+		}
+		return col.riverCaveY[layerIndex];
+	}
+
+	protected final float cachedWarpedNoise(int x, int z) {
+		ColumnCache.Column col = ColumnCache.get().column(x, z);
+		if ((col.riverFlags[layerIndex] & ColumnCache.F_WARPED) == 0) {
+			col.riverWarped[layerIndex] = this.getWarpedNoise(x, z);
+			col.riverFlags[layerIndex] |= ColumnCache.F_WARPED;
+		}
+		return col.riverWarped[layerIndex];
+	}
+
+	/*
 	 * Do not edit below
 	 */
 	public boolean isLava(int x, int y, int z) {
-		Block preferredBlock = this.getLiquidType();
-		
-		if(preferredBlock != Blocks.LAVA) {
-			return false;
-		}
-		
-		BlockPos bPos = new BlockPos(x, y, z);
-		
-		if(this.isOutOfBounds(bPos.getX(), bPos.getZ())) {
+		if(this.getLiquidType() != Blocks.LAVA) {
 			return false;
 		}
 
-		if(this.getNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
+		if(this.cachedIsOutOfBounds(x, z)) {
 			return false;
 		}
 
-		float yLevelNoise = this.getCaveYNoise(x, z);
-		int caveY = this.getCaveY(yLevelNoise);
-		if(caveY != y) {
+		if(this.cachedNoise2D(x, z) < 0.75){
 			return false;
 		}
-		
-		float noise = this.getWarpedNoise(bPos.getX(), bPos.getZ());
-		if(noise > NOISE_CUTOFF_RIVER) {
-			return true;
+
+		if(this.cachedCaveY(x, z) != y) {
+			return false;
 		}
-		
-		return false;
+
+		return this.cachedWarpedNoise(x, z) > NOISE_CUTOFF_RIVER;
 	}
 	
 	public boolean isWater(int x, int y, int z) {
-		Block preferredBlock = this.getLiquidType();
-		
-		if(preferredBlock != Blocks.WATER) {
-			return false;
-		}
-		
-		BlockPos bPos = new BlockPos(x, y, z);
-		
-		if(this.isOutOfBounds(bPos.getX(), bPos.getZ())) {
+		if(this.getLiquidType() != Blocks.WATER) {
 			return false;
 		}
 
-		if(this.getNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
+		if(this.cachedIsOutOfBounds(x, z)) {
 			return false;
 		}
 
-		float yLevelNoise = this.getCaveYNoise(x, z);
-		int caveY = this.getCaveY(yLevelNoise);
-		if(caveY != y) {
+		if(this.cachedNoise2D(x, z) < 0.75){
 			return false;
 		}
-		
-		float noise = this.getWarpedNoise(bPos.getX(), bPos.getZ());
-		if(noise > NOISE_CUTOFF_RIVER) {
-			return true;
+
+		if(this.cachedCaveY(x, z) != y) {
+			return false;
 		}
-		
-		return false;
+
+		return this.cachedWarpedNoise(x, z) > NOISE_CUTOFF_RIVER;
 	}
 	
 	//checkIfInRiver = true for the noise mixin, false = if it's called by waterfall function
 	public boolean isBoundary(int x, int y, int z, boolean checkIfInRiver) {
-		BlockPos bPos = new BlockPos(x, y, z);
-		
-		if(this.isOutOfBounds(bPos.getX(), bPos.getZ())) {
+		if(this.cachedIsOutOfBounds(x, z)) {
 			return false;
 		}
 
 		//was 0.75
-		if(this.getNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
+		if(this.cachedNoise2D(x, z) < 0.75){
 			return false;
 		}
 		
-		float noise = this.getWarpedNoise(bPos.getX(), bPos.getZ());
+		float noise = this.cachedWarpedNoise(x, z);
 		boolean shouldCarveRiver = noise > NOISE_CUTOFF_RIVER;
 		if(shouldCarveRiver) {
 			return false;
@@ -327,45 +345,32 @@ public class NoiseUndergroundRiver {
 
 	//checkIfInRiver = true for the noise mixin, false = if it's called by waterfall function
 	public boolean isBelowWaterfallSupport(int x, int y, int z) {
-		BlockPos bPos = new BlockPos(x, y, z);
-		
-		if(this.isOutOfBounds(bPos.getX(), bPos.getZ())) {
+		if(this.cachedIsOutOfBounds(x, z)) {
 			return false;
 		}
 
-		if(this.getNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
+		if(this.cachedNoise2D(x, z) < 0.75){
 			return false;
 		}
 		
-		float noise = this.getWarpedNoise(bPos.getX(), bPos.getZ());
+		float noise = this.cachedWarpedNoise(x, z);
 		boolean noiseAboveCutoff = noise > NOISE_CUTOFF_RIVER;
 
-		float yLevelNoise_o = this.getCaveYNoise(x, z);
-		int y_o = this.getCaveY(yLevelNoise_o);
-		
-		MutableBlockPos mbPos = new MutableBlockPos();
-		mbPos.set(bPos.getX() + 1, bPos.getY(), bPos.getZ());
-		if(this.getWarpedNoise(mbPos.getX(), mbPos.getZ()) > NOISE_CUTOFF_RIVER) {
-			float yLevelNoise1 = this.getCaveYNoise(mbPos.getX(), mbPos.getZ());
-			int neighborY = this.getCaveY(yLevelNoise1);
+		int y_o = this.cachedCaveY(x, z);
+		if(this.cachedWarpedNoise(x + 1, z) > NOISE_CUTOFF_RIVER) {
+			int neighborY = this.cachedCaveY(x + 1, z);
 			return y == neighborY && (y_o != y) && neighborY < y_o;
 		}
-		mbPos.set(bPos.getX() - 1, bPos.getY(), bPos.getZ());
-		if(this.getWarpedNoise(mbPos.getX(), mbPos.getZ()) > NOISE_CUTOFF_RIVER) {
-			float yLevelNoise1 = this.getCaveYNoise(mbPos.getX(), mbPos.getZ());
-			int neighborY = this.getCaveY(yLevelNoise1);
+		if(this.cachedWarpedNoise(x - 1, z) > NOISE_CUTOFF_RIVER) {
+			int neighborY = this.cachedCaveY(x - 1, z);
 			return y ==neighborY && y_o != y && neighborY < y_o;
 		}
-		mbPos.set(bPos.getX(), bPos.getY(), bPos.getZ() + 1);
-		if(this.getWarpedNoise(mbPos.getX(), mbPos.getZ()) > NOISE_CUTOFF_RIVER) {
-			float yLevelNoise1 = this.getCaveYNoise(mbPos.getX(), mbPos.getZ());
-			int neighborY = this.getCaveY(yLevelNoise1);
+		if(this.cachedWarpedNoise(x, z + 1) > NOISE_CUTOFF_RIVER) {
+			int neighborY = this.cachedCaveY(x, z + 1);
 			return y == neighborY && y_o != y && neighborY < y_o;
 		}
-		mbPos.set(bPos.getX(), bPos.getY(), bPos.getZ() - 1);
-		if(this.getWarpedNoise(mbPos.getX(), mbPos.getZ()) > NOISE_CUTOFF_RIVER) {
-			float yLevelNoise1 = this.getCaveYNoise(mbPos.getX(), mbPos.getZ());
-			int neighborY = this.getCaveY(yLevelNoise1);
+		if(this.cachedWarpedNoise(x, z - 1) > NOISE_CUTOFF_RIVER) {
+			int neighborY = this.cachedCaveY(x, z - 1);
 			return y == neighborY && y_o != y && neighborY < y_o;
 		}
 		
@@ -394,17 +399,15 @@ public class NoiseUndergroundRiver {
 	}
 	
 	public boolean isAir(int x, int y, int z) {
-		BlockPos bPos = new BlockPos(x, y, z);
-		
-		if(this.isOutOfBounds(bPos.getX(), bPos.getZ())) {
+		if(this.cachedIsOutOfBounds(x, z)) {
 			return false;
 		}
 
-		if(this.getNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
+		if(this.cachedNoise2D(x, z) < 0.75){
 			return false;
 		}
 		
-		float noise = this.getWarpedNoise(bPos.getX(), bPos.getZ());
+		float noise = this.cachedWarpedNoise(x, z);
 		if(noise <= NOISE_CUTOFF_RIVER) {
 			return false;
 		}

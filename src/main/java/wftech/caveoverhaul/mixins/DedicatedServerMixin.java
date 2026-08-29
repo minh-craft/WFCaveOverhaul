@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import wftech.caveoverhaul.utils.ColumnCache;
 import wftech.caveoverhaul.utils.FabricUtils;
 
 @Mixin(DedicatedServer.class)
@@ -15,5 +16,8 @@ public class DedicatedServerMixin {
     @Inject(method="initServer()Z", at=@At("HEAD"), remap=true)
     private void initServerMixin(CallbackInfoReturnable<Boolean> cir) {
         FabricUtils.server = (DedicatedServer) (Object) this;
+        // Worker threads keep their column caches across worlds in a single JVM
+        // session; without this a second world reuses the first world's columns.
+        ColumnCache.invalidateAll();
     }
 }
