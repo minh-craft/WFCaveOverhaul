@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import wftech.caveoverhaul.CaveOverhaul;
 import wftech.caveoverhaul.utils.ColumnCache;
 import wftech.caveoverhaul.utils.FabricUtils;
+import wftech.caveoverhaul.utils.NoiseBootstrap;
 
 @Mixin(IntegratedServer.class)
 public class IntegratedServerMixin {
@@ -19,5 +20,8 @@ public class IntegratedServerMixin {
         // Worker threads keep their column caches across worlds in a single JVM
         // session; without this a second world reuses the first world's columns.
         ColumnCache.invalidateAll();
+        // Re-seed all noise against this world, and build it before any chunk
+        // worker can race the lazy initialisers.
+        NoiseBootstrap.reinitAll();
     }
 }

@@ -58,9 +58,9 @@ public class NoiseUndergroundRiver_Layer1_Lava1 extends NoiseUndergroundRiver {
 	public static float NOISE_CUTOFF_RIVER = 0.92f;
 	private int seedOffset = 53;
 
-	public static FastNoiseLite mNoise = null;
-	public static FastNoiseLite mNoiseShouldCarveBase = null;
-	public static FastNoiseLite mNoiseYLevelBase = null;
+	public static volatile FastNoiseLite mNoise = null;
+	public static volatile FastNoiseLite mNoiseShouldCarveBase = null;
+	public static volatile FastNoiseLite mNoiseYLevelBase = null;
 	
 	private CarvingContext ctx;
 	private CaveCarverConfiguration cfg;

@@ -1,5 +1,7 @@
 package wftech.caveoverhaul.mixins;
 
+import java.util.Arrays;
+
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -34,6 +36,26 @@ public class NoiseChunkMixin implements IMixinHelperNoiseChunk {
 	private NoiseSettings NS;
 	private NoiseGeneratorSettings NGS;
 
+	/*
+	 * getInterpolatedState() runs for every block in the chunk (~98k calls), and both
+	 * of these were being re-derived on every one of them:
+	 *
+	 *  - checkIfLikelyOverworld() is a linear scan over an ArrayList, so it also
+	 *    allocated an iterator per block. The answer depends only on the NGS this
+	 *    NoiseChunk was built with, so it is resolved once in the constructor.
+	 *    RandomState (which registers the overworld NGS candidates) is a constructor
+	 *    argument of NoiseChunk, so the candidate list is always populated by now.
+	 *
+	 *  - preliminarySurfaceLevel() is memoised by vanilla, but still costs a
+	 *    quart-position round trip plus a Long2IntMap lookup per block. It is
+	 *    column-constant, so a 16x16 table indexed by (x & 15, z & 15) covers the
+	 *    chunk exactly. The key check keeps it correct if ever asked about a column
+	 *    outside this chunk.
+	 */
+	private boolean isLikelyOverworldCached;
+	private long[] surfaceLevelKeys;
+	private int[] surfaceLevelValues;
+
 	@Inject(method="<init>(ILnet/minecraft/world/level/levelgen/RandomState;IILnet/minecraft/world/level/levelgen/NoiseSettings;Lnet/minecraft/world/level/levelgen/DensityFunctions$BeardifierOrMarker;Lnet/minecraft/world/level/levelgen/NoiseGeneratorSettings;Lnet/minecraft/world/level/levelgen/Aquifer$FluidPicker;Lnet/minecraft/world/level/levelgen/blending/Blender;)V",
 			at=@At("RETURN"), cancellable=false, remap=true)
 	private void constructorMixin(int int1, RandomState randomstate, int int2, int int3, NoiseSettings noiseSettings,
@@ -43,6 +65,22 @@ public class NoiseChunkMixin implements IMixinHelperNoiseChunk {
 		((NoiseChunkMixin) (Object) this).setNGS(noiseGenSettings);
 		((NoiseChunkMixin) (Object) this).setNS(noiseSettings);
 
+		this.isLikelyOverworldCached = WorldGenUtils.checkIfLikelyOverworld(noiseGenSettings);
+		this.surfaceLevelKeys = new long[256];
+		this.surfaceLevelValues = new int[256];
+		Arrays.fill(this.surfaceLevelValues, Integer.MIN_VALUE);
+	}
+
+	private int caveoverhaul$preliminarySurfaceLevel(NoiseChunk chunk, int x, int z) {
+		int idx = ((x & 15) << 4) | (z & 15);
+		long key = (((long) x) << 32) | (z & 0xFFFFFFFFL);
+
+		if (this.surfaceLevelValues[idx] == Integer.MIN_VALUE || this.surfaceLevelKeys[idx] != key) {
+			this.surfaceLevelKeys[idx] = key;
+			this.surfaceLevelValues[idx] = chunk.preliminarySurfaceLevel(x, z);
+		}
+
+		return this.surfaceLevelValues[idx];
 	}
 
 	@Inject(method="getInterpolatedState()Lnet/minecraft/world/level/block/state/BlockState;", at=@At("RETURN"), cancellable=true, remap=true)
@@ -51,8 +89,7 @@ public class NoiseChunkMixin implements IMixinHelperNoiseChunk {
 		NoiseChunk thisChunk = (NoiseChunk) (Object) this;
 
 		//boolean isLikelyOverworld = WorldGenUtils.checkIfLikelyOverworld(((NoiseChunkAccessor) this).getNoiseSettings());
-		boolean isLikelyOverworld = WorldGenUtils.checkIfLikelyOverworld(((IMixinHelperNoiseChunk) (Object) this).getNGS());
-		if(!isLikelyOverworld) {
+		if(!this.isLikelyOverworldCached) {
 			return;
 		}
 
@@ -60,7 +97,7 @@ public class NoiseChunkMixin implements IMixinHelperNoiseChunk {
 		int y = thisChunk.blockY();
 		int z = thisChunk.blockZ();
 
-		int topY = thisChunk.preliminarySurfaceLevel(x, z);
+		int topY = this.caveoverhaul$preliminarySurfaceLevel(thisChunk, x, z);
 		topY = topY - 8;
 
 		if(y >= topY) {

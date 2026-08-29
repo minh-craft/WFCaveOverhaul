@@ -30,8 +30,8 @@ public class NoiseCavernMiddleLayer1 extends NoiseCavernBaseFixFromNewCaves {
 	/*
 	 * Noise portions down here for easy copy and pasting
 	 */
-	public static FastNoiseLite yNoise = null;
-	public static FastNoiseLite caveSizeNoise = null;
+	public static volatile FastNoiseLite yNoise = null;
+	public static volatile FastNoiseLite caveSizeNoise = null;
 	public static int seedOffset = 5;
 	
 	private void initYNoise() {

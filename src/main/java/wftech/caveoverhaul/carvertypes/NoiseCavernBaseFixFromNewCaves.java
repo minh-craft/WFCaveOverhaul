@@ -18,9 +18,9 @@ NoiseChunkMixinUtils reference.
 public abstract class NoiseCavernBaseFixFromNewCaves {
 
 	public static int MAX_CAVE_SIZE_Y = 20;
-	public static FastNoiseLite domainWarp = null;
+	public static volatile FastNoiseLite domainWarp = null;
 
-	public static FastNoiseLite noise = null;
+	public static volatile FastNoiseLite noise = null;
 	
 	protected void initNoise() {
 		
@@ -177,10 +177,6 @@ public abstract class NoiseCavernBaseFixFromNewCaves {
 			initDomainWarp();
 		}
 		
-		Integer[] offsetsX = {-101, 71, 53, 61, 3, 13};
-		//Integer[] offsetsY = {23, 29, 31, 37, 41};
-		Integer[] offsetsZ = {101, 67, 59, 41, 5, 7};
-
 		//CHANGED
 		//v1
 		//float warpSlide = 25f * ( -yPos / 64f);

@@ -15,9 +15,9 @@ public class NoiseUndergroundRiver_Layer7_Water extends NoiseUndergroundRiver {
 	public static float NOISE_CUTOFF_RIVER = 0.92f;
 	private int seedOffset = 79;
 
-	public static FastNoiseLite mNoise = null;
-	public static FastNoiseLite mNoiseShouldCarveBase = null;
-	public static FastNoiseLite mNoiseYLevelBase = null;
+	public static volatile FastNoiseLite mNoise = null;
+	public static volatile FastNoiseLite mNoiseShouldCarveBase = null;
+	public static volatile FastNoiseLite mNoiseYLevelBase = null;
 
 	public static final Direction[] HORIZONTAL_DIRECTIONS = {Direction.EAST, Direction.NORTH, Direction.SOUTH, Direction.WEST};
 

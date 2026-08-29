@@ -17,10 +17,10 @@ public class NoiseUndergroundRiver {
 
 	public static int MAX_CAVE_SIZE_Y = 20;
 	public static float NOISE_CUTOFF_RIVER = 0.92f;
-	public static FastNoiseLite domainWarp = null;
-	public static FastNoiseLite noise = null;
-	public static FastNoiseLite noiseShouldCarveBase = null;
-	public static FastNoiseLite noiseYLevelBase = null;
+	public static volatile FastNoiseLite domainWarp = null;
+	public static volatile FastNoiseLite noise = null;
+	public static volatile FastNoiseLite noiseShouldCarveBase = null;
+	public static volatile FastNoiseLite noiseYLevelBase = null;
 
 	public static final Direction[] HORIZONTAL_DIRECTIONS = {Direction.EAST, Direction.NORTH, Direction.SOUTH, Direction.WEST};
 
@@ -105,6 +105,25 @@ public class NoiseUndergroundRiver {
 		noiseShouldCarveBase = tnoise;
 	}
 	
+	/**
+	 * Eagerly builds every noise instance this layer owns.
+	 *
+	 * Called once at server start so the lazy null-checks in the getters below are
+	 * never reached from a chunk worker, and so a second world in the same JVM
+	 * session re-seeds instead of silently reusing the previous world's noise.
+	 *
+	 * Note the ordering: the base initNoiseYLevel() guards on `noise` rather than
+	 * `noiseYLevelBase` (a pre-existing quirk), so the y-level noise is built first.
+	 * Every concrete layer overrides these with unguarded versions, so the order is
+	 * otherwise irrelevant.
+	 */
+	public void initAllNoise() {
+		this.initNoiseYLevel();
+		this.initShouldCarveNoise();
+		this.initNoise();
+		this.initDomainWarp();
+	}
+
 	protected float getShouldCarveNoise(int x, int z) {
 		if(noiseShouldCarveBase == null) {
 			initShouldCarveNoise();
