@@ -20,6 +20,9 @@ public final class ColumnCache {
 
 	/** Sentinel for "this column supports no waterfall" -- outside any real y. */
 	public static final int NO_WATERFALL_SUPPORT = Integer.MIN_VALUE;
+
+	/** Sentinel for "this layer places no liquid in this column". */
+	public static final int NO_LIQUID_Y = Integer.MIN_VALUE;
 	public static final int CAVERN_LAYERS = 32;
 
 	/** 64 x 64 direct-mapped window. */
@@ -31,6 +34,7 @@ public final class ColumnCache {
 	public static final byte F_CAVE_Y = 4;
 	public static final byte F_WARPED = 8;
 	public static final byte F_WATERFALL = 16;
+	public static final byte F_LIQUID_Y = 32;
 
 	public static final byte F_CAVERN = 1;
 
@@ -67,6 +71,13 @@ public final class ColumnCache {
 		 * final comparison is (x, z)-only, so the per-block test reduces to y == this.
 		 */
 		public final int[] riverWaterfallSupportY = new int[RIVER_LAYERS];
+
+		/**
+		 * The only y at which this layer can place liquid in this column, or
+		 * NO_LIQUID_Y if its column gates fail. isWater/isLava differ from a plain
+		 * "y == this" only by the warped-noise test, which stays lazy.
+		 */
+		public final int[] riverLiquidY = new int[RIVER_LAYERS];
 
 		public final int[] cavernCaveHeight = new int[CAVERN_LAYERS];
 		public final int[] cavernCaveY = new int[CAVERN_LAYERS];

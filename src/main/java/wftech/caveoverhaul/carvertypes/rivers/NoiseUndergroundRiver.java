@@ -1,7 +1,6 @@
 package wftech.caveoverhaul.carvertypes.rivers;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.BlockPos.MutableBlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
@@ -197,7 +196,7 @@ public class NoiseUndergroundRiver {
 		if(this.cachedNoise2D(bPos.getX(), bPos.getZ()) < 0.75){
 			return false;
 		}
-		
+
 		return true;
 	}
 
@@ -280,15 +279,9 @@ public class NoiseUndergroundRiver {
 			return false;
 		}
 
-		if(this.cachedIsOutOfBounds(col, x, z)) {
-			return false;
-		}
-
-		if(this.cachedNoise2D(col, x, z) < 0.75){
-			return false;
-		}
-
-		if(this.cachedCaveY(col, x, z) != y) {
+		// The column gates and caveY collapse into a single y; the warped-noise
+		// test stays behind it so it is still only evaluated on that one y.
+		if(y != this.cachedLiquidY(col, x, z)) {
 			return false;
 		}
 
@@ -307,15 +300,9 @@ public class NoiseUndergroundRiver {
 			return false;
 		}
 
-		if(this.cachedIsOutOfBounds(col, x, z)) {
-			return false;
-		}
-
-		if(this.cachedNoise2D(col, x, z) < 0.75){
-			return false;
-		}
-
-		if(this.cachedCaveY(col, x, z) != y) {
+		// The column gates and caveY collapse into a single y; the warped-noise
+		// test stays behind it so it is still only evaluated on that one y.
+		if(y != this.cachedLiquidY(col, x, z)) {
 			return false;
 		}
 
@@ -446,6 +433,34 @@ public class NoiseUndergroundRiver {
 
 	public boolean isBelowWaterfallSupport(ColumnCache.Column col, int x, int y, int z) {
 		return y == this.cachedWaterfallSupportY(col, x, z);
+	}
+
+	/**
+	 * The single y at which this layer could place liquid here, or NO_LIQUID_Y.
+	 *
+	 * isWater/isLava were four column-constant tests plus one y test; only caveY
+	 * depends on y, so at most one y per column per layer can ever succeed.
+	 * Deliberately excludes the warped-noise test: leaving that to the caller keeps
+	 * getWarpedNoise() as lazy as it was, rather than forcing it for every column.
+	 */
+	protected final int cachedLiquidY(ColumnCache.Column col, int x, int z) {
+		if ((col.riverFlags[layerIndex] & ColumnCache.F_LIQUID_Y) == 0) {
+			col.riverLiquidY[layerIndex] = this.computeLiquidY(col, x, z);
+			col.riverFlags[layerIndex] |= ColumnCache.F_LIQUID_Y;
+		}
+		return col.riverLiquidY[layerIndex];
+	}
+
+	private int computeLiquidY(ColumnCache.Column col, int x, int z) {
+		if(this.cachedIsOutOfBounds(col, x, z)) {
+			return ColumnCache.NO_LIQUID_Y;
+		}
+
+		if(this.cachedNoise2D(col, x, z) < 0.75){
+			return ColumnCache.NO_LIQUID_Y;
+		}
+
+		return this.cachedCaveY(col, x, z);
 	}
 
 	protected final int cachedWaterfallSupportY(int x, int z) {
